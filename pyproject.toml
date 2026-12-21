@@ -1,0 +1,13 @@
+[project]
+name = "prediccion-precios-casas"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = [
+    "beautifulsoup4>=4.15.0",
+    "curl-cffi>=0.17.1",
+    "ipykernel>=7.4.0",
+    "pandas>=3.1.2",
+    "playwright>=1.66.1",
+    "polars>=2.2.0",
+    "requests>=2.34.2",
+]

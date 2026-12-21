@@ -1,0 +1,105 @@
+---
+title: "Predicción de precios de casas"
+jupyter: python3
+---
+
+```{python}
+
+import requests
+from playwright.async_api import async_playwright
+from bs4 import BeautifulSoup
+import asyncio
+import polars as pl
+soups = []
+async with async_playwright() as pw:
+    exp = await pw.chromium.launch(headless=False)
+    cont = await exp.new_context( )
+    page = await cont.new_page()
+    
+    for page_n in range(0,25):
+        url = f"https://www.remax.com.ar/listings/buy?page={page_n}&pageSize=24&sort=%2BpriceUsd&landingPath=casas-y-departamentos-y-phes-en-venta-en-la-plata-buenos-aires&viewMode=listViewMode&filterCount=1&locations=in:::68@La%20Plata%23%20Buenos%20Aires::::"
+        respuesta = await page.goto(url)
+        while True:
+            await page.wait_for_selector("div.card-remax__container")
+            await page.evaluate("document.body.style.zoom = '10%'")
+            final = await page.evaluate("""
+                window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 1
+            """)
+            html = await page.content()
+            soup = BeautifulSoup(html, "html.parser")
+            soups.append(soup)
+            if final:
+                break
+        
+            await page.mouse.wheel(0, 50)
+            await asyncio.sleep(0.1)
+    
+
+    
+
+    
+    
+
+    await exp.close()
+
+
+```
+
+```{python}
+import re
+def get_features(div,features):
+    if not div:
+        print('no existe')
+        return
+    ps = div.find_all('p')
+    for p in ps:
+        span = p.find('span')
+        if span:
+            name = "".join(p.find_all(string=True, recursive=False)).strip()
+            value = span.get_text(strip=True)
+            if name:
+                features[name] = value
+            else:
+                features[value] = True
+    
+
+
+    
+```
+
+```{python}
+items = []
+for soup in soups:
+    tarjetas = soup.select("div.card-remax__container")
+    
+    for tarjeta in tarjetas:
+        if tarjeta.find('div',class_='stage-pozo'):
+            continue
+        item = {}
+        price = tarjeta.find('p',class_='card__price')
+        direccion = tarjeta.find('p',class_='card__address')
+        ubic = tarjeta.find('p',class_='card__ubication')
+
+        if price:
+            price = price.get_text() or None
+        if direccion:
+            direccion = direccion.get_text() or None
+        if ubic:
+            ubic = ubic.get_text() or None
+        desc = tarjeta.find('p',class_='card__description')
+        if desc:
+            desc = desc.get_text()
+        
+        feat = tarjeta.find('div',class_='card__feature')
+        item = {'price':price,'direccion':direccion,'ubicacion':ubic,'desc':desc}
+        get_features(feat,item)
+        items.append(item)
+
+
+```
+
+```{python}
+import polars as pl
+df = pl.DataFrame(items)
+df.write_csv('data/bronce/raw_prices.csv')
+```
